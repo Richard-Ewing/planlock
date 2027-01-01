@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import {
   detectTestTampering,
   generateReceipt,
   globToRegExp,
+  openLoopbackUrl,
   parsePlanMarkdown,
   stripJsComments,
 } from '../src/index.mjs';
@@ -98,4 +99,65 @@ test('goal hash changes when mapped Files change even if title is unchanged', ()
   const p1 = parsePlanMarkdown('# App\n\n## Goals\n- [G1] Ship fast\n  - Files: src/a.js\n');
   const p2 = parsePlanMarkdown('# App\n\n## Goals\n- [G1] Ship fast\n  - Files: src/b.js\n');
   assert.notStrictEqual(p1.goals[0].hash, p2.goals[0].hash);
+});
+
+test('openLoopbackUrl rejects non-loopback URLs and invalid ports', () => {
+  assert.throws(() => openLoopbackUrl('https://evil.example.com'), /non-loopback/);
+  assert.throws(() => openLoopbackUrl('http://127.0.0.1:4173/&calc'), /non-loopback/);
+  assert.throws(() => openLoopbackUrl('http://127.0.0.1:99999'), /non-loopback/);
+  assert.throws(() => openLoopbackUrl('http://127.0.0.1:04173'), /non-loopback/);
+  assert.throws(() => openLoopbackUrl('http://127.0.0.1:0'), /non-loopback/);
+  assert.throws(() => openLoopbackUrl('file:///etc/passwd'), /non-loopback/);
+});
+
+test('CLI board --demo --no-open serves FocusBoard caught issues on loopback and exits cleanly', async () => {
+  const isolatedTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'planlock-test-iso-'));
+  const child = spawn(process.execPath, [cliPath, 'board', '--demo', '--no-open', '--port', '0'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, TEMP: isolatedTmp, TMP: isolatedTmp, TMPDIR: isolatedTmp },
+  });
+
+  let out = '';
+  let errOut = '';
+  child.stderr.on('data', (chunk) => {
+    errOut += chunk.toString();
+  });
+
+  try {
+    const url = await new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error(`Timed out waiting for board --demo. stdout=${out} stderr=${errOut}`)),
+        8000
+      );
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.stdout.on('data', (chunk) => {
+        out += chunk.toString();
+        const m = out.match(/(http:\/\/127\.0\.0\.1:[1-9]\d{0,4})(?=\s|\r|\n)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      });
+      child.on('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`board --demo exited early with code ${code}: stdout=${out} stderr=${errOut}`));
+      });
+    });
+
+    const res = await fetch(url + '/', { headers: { Connection: 'close' } });
+    assert.strictEqual(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('AI Work Organizer'));
+    assert.ok(html.includes('Stopped edit to a protected file'));
+    assert.ok(html.includes('Stopped AI from skipping a test'));
+  } finally {
+    if (child.exitCode === null && !child.killed) {
+      child.kill();
+      await new Promise((r) => child.once('exit', r));
+    }
+    fs.rmSync(isolatedTmp, { recursive: true, force: true });
+  }
 });

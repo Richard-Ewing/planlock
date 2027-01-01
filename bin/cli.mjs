@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startBoardServer } from '../src/board.mjs';
+import { openLoopbackUrl, startBoardServer } from '../src/board.mjs';
 import { runCheck } from '../src/check.mjs';
-import { runDemo } from '../src/demo.mjs';
+import { createDemoWorkspace, runDemo } from '../src/demo.mjs';
 import { approvePlan } from '../src/lock.mjs';
 import { DEFAULT_CONFIG, DEFAULT_CONFIG_PATH, DEFAULT_PLAN_MD, DEFAULT_PLAN_PATH } from '../src/plan.mjs';
 import { generateReceipt } from '../src/receipt.mjs';
@@ -78,7 +79,8 @@ Usage:
     [--strict-drift]                              Exit 1 on plan drift warnings as well as blocked checks
     [--allow-test-edit --reason "<why>"]          Record an explicit human override for intentional test changes
   planlock receipt [--format md|json] [--out <f>] Generate a verifiable PR launch receipt
-  planlock board [--dir <path>] [--port 4173]     Open optional local visual board (127.0.0.1 only)
+  planlock board [--dir <path>] [--port 4173]     Open optional local visual board (auto-opens browser)
+    [--demo] [--clean] [--no-open]                Launch pre-loaded FocusBoard demo or disable auto-open
   planlock version                                Print installed version
 `);
 }
@@ -186,13 +188,75 @@ async function main() {
   }
 
   if (command === 'board') {
-    const port = flags.port ? Number(flags.port) : 4173;
-    const handle = await startBoardServer(repoRoot, { port });
-    console.log(`Planlock Local Board running at ${handle.url} (loopback only, press Ctrl+C to stop)`);
-    process.on('SIGINT', async () => {
-      await handle.close();
-      process.exit(0);
-    });
+    if (flags.port === true) {
+      throw new Error('--port requires a numeric value between 0 and 65535');
+    }
+    const explicitPort = flags.port !== undefined;
+    const requestedPort = explicitPort ? Number(flags.port) : 4173;
+    if (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65535) {
+      throw new Error(`Invalid port: ${flags.port}`);
+    }
+
+    let targetDir = repoRoot;
+    let tempParent = null;
+
+    const cleanupTemp = () => {
+      if (tempParent && fs.existsSync(tempParent)) {
+        try {
+          fs.rmSync(tempParent, { recursive: true, force: true });
+        } catch {}
+      }
+    };
+
+    let handle;
+    try {
+      if (flags.demo) {
+        tempParent = fs.mkdtempSync(path.join(os.tmpdir(), 'planlock-board-demo-'));
+        targetDir = path.join(tempParent, 'focusboard');
+        fs.mkdirSync(targetDir, { recursive: true });
+        createDemoWorkspace(targetDir, { withIssues: !flags.clean });
+      }
+
+      try {
+        handle = await startBoardServer(targetDir, { port: requestedPort });
+      } catch (err) {
+        if (!explicitPort && err && err.code === 'EADDRINUSE') {
+          handle = await startBoardServer(targetDir, { port: 0 });
+        } else {
+          throw err;
+        }
+      }
+    } catch (err) {
+      cleanupTemp();
+      throw err;
+    }
+
+    const modeLabel = flags.demo ? ' (FocusBoard live demo)' : '';
+    console.log(`Planlock Local Board running at ${handle.url}${modeLabel}`);
+    console.log('Loopback only (127.0.0.1). Leave this window open while viewing; press Ctrl+C to stop.');
+
+    if (!flags['no-open']) {
+      openLoopbackUrl(handle.url);
+    }
+
+    let cleaned = false;
+    const shutdown = async () => {
+      if (cleaned) return;
+      cleaned = true;
+      try {
+        await handle.close();
+      } catch {
+        // Ignore close errors during shutdown
+      } finally {
+        cleanupTemp();
+        process.exit(0);
+      }
+    };
+    process.on('exit', cleanupTemp);
+    process.on('SIGINT', shutdown);
+    process.on('SIGTERM', shutdown);
+    process.on('SIGHUP', shutdown);
+    process.on('SIGBREAK', shutdown);
     return;
   }
 

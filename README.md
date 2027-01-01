@@ -65,7 +65,13 @@ Planlock Demo -- FocusBoard (AI Work Organizer)
 
 ## Optional Local Visual Board (`localhost:4173`)
 
-Prefer seeing your plan, checks, and launch receipt in a calm browser view instead of raw terminal output? Run:
+Prefer seeing your plan, checks, and launch receipt in a calm browser view instead of raw terminal output? Launch the interactive FocusBoard sample board in **1** command (auto-opens your browser, cleans up when stopped):
+
+```bash
+npx --yes github:Richard-Ewing/planlock board --demo
+```
+
+Or run it against your own repository (add `--no-open` on headless machines):
 
 ```bash
 npx --yes github:Richard-Ewing/planlock board

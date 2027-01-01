@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import http from 'node:http';
 import path from 'node:path';
 import { runCheck } from './check.mjs';
@@ -656,7 +657,7 @@ function renderBoardHtml(state) {
 </div>
 
 <footer class="footer">
-  <div><span class="dot-live"></span>Planlock v1.0.0 &middot; ${escapeHtml(state.repoName)} &middot; localhost</div>
+  <div><span class="dot-live"></span>Planlock v1.0.1 &middot; ${escapeHtml(state.repoName)} &middot; localhost</div>
   <div>Open Source (MIT) &middot; Works with Claude Code, Cursor, Copilot, Codex, and Antigravity</div>
 </footer>
 
@@ -676,10 +677,43 @@ async function runAction(url) {
 }
 
 /**
+ * Open a strictly loopback HTTP URL in the user's default browser without invoking a shell.
+ */
+export function openLoopbackUrl(url) {
+  const m = String(url || '').match(/^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})\/?$/);
+  const portNum = m ? Number(m[1]) : 0;
+  if (!m || portNum < 1 || portNum > 65535) {
+    throw new Error(`Refusing to open non-loopback URL: ${url}`);
+  }
+  if (process.env.CI) return false;
+  try {
+    let child;
+    if (process.platform === 'win32') {
+      child = spawn('rundll32', ['url.dll,FileProtocolHandler', url], {
+        detached: true,
+        stdio: 'ignore',
+      });
+    } else if (process.platform === 'darwin') {
+      child = spawn('open', [url], { detached: true, stdio: 'ignore' });
+    } else {
+      child = spawn('xdg-open', [url], { detached: true, stdio: 'ignore' });
+    }
+    child.on('error', () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Start the loopback-only (127.0.0.1) Planlock local board HTTP server.
  */
 export function startBoardServer(repoRoot, options = {}) {
-  const port = Number.isInteger(options.port) ? options.port : 4173;
+  const port = options.port === undefined ? 4173 : Number(options.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error(`Invalid port: ${options.port}`);
+  }
   const host = '127.0.0.1';
 
   const server = http.createServer((req, res) => {
@@ -746,7 +780,11 @@ export function startBoardServer(repoRoot, options = {}) {
         server,
         url: `http://${host}:${addr.port}`,
         port: addr.port,
-        close: () => new Promise((resClose) => server.close(() => resClose())),
+        close: () =>
+          new Promise((resClose) => {
+            server.close(() => resClose());
+            server.closeAllConnections?.();
+          }),
       });
     });
   });
