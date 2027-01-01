@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import http from 'node:http';
 import path from 'node:path';
 import { runCheck } from './check.mjs';
+import { discoverRepository } from './discover.mjs';
 import { approvePlan, readLockFile } from './lock.mjs';
 import { readPlanFromRepo } from './plan.mjs';
 import { generateReceipt } from './receipt.mjs';
@@ -25,12 +26,14 @@ function formatShortTime(iso) {
 
 function buildState(repoRoot) {
   const check = runCheck(repoRoot);
+  const discovery = discoverRepository(repoRoot);
   const planRes = readPlanFromRepo(repoRoot);
   const lockRes = readLockFile(repoRoot);
   const { receipt, markdown } = generateReceipt(repoRoot, { checkResult: check });
   return {
     repoName: path.basename(path.resolve(repoRoot)),
     check,
+    discovery,
     planText: planRes.exists ? planRes.plan.rawText : '',
     lockExists: lockRes.exists,
     activity: lockRes.exists && Array.isArray(lockRes.lock.activity) ? lockRes.lock.activity : [],
@@ -40,7 +43,7 @@ function buildState(repoRoot) {
 }
 
 function renderBoardHtml(state) {
-  const { check, activity, receipt, receiptMarkdown, planText } = state;
+  const { check, discovery, activity, receipt, receiptMarkdown, planText } = state;
   const isPass = check.status === 'PASS';
   const isWarn = check.status === 'WARN';
   const passPct = Math.round((check.passedChecks / Math.max(1, check.totalChecks)) * 100);
@@ -79,12 +82,16 @@ function renderBoardHtml(state) {
               g.files.length > 0
                 ? `Linked to ${g.files.join(', ')}`
                 : 'No code files linked yet';
+            const typeTags = (g.engineeringTypes || [])
+              .map((lbl) => `<span class="type-pill">${escapeHtml(lbl)}</span>`)
+              .join('');
             return `
               <div class="goal-row">
                 <div class="goal-num">${idx + 1}</div>
                 <div class="goal-body">
                   <div class="goal-title">${escapeHtml(g.title)}</div>
                   <div class="goal-sub">${escapeHtml(g.id)} &middot; ${escapeHtml(filesNote)}</div>
+                  ${typeTags ? `<div class="type-row">${typeTags}</div>` : ''}
                 </div>
                 <span class="status-pill ${badgeClass}">${escapeHtml(badgeLabel)}</span>
               </div>`;
@@ -160,6 +167,67 @@ function renderBoardHtml(state) {
     check.protectedFiles && check.protectedFiles.length > 0
       ? check.protectedFiles.map((f) => `<span class="file-chip">${escapeHtml(f)}</span>`).join('')
       : `<span class="empty-note">No protected files listed yet.</span>`;
+
+  const stackBadges =
+    discovery.stack && discovery.stack.length > 0
+      ? discovery.stack.map((s) => `<span class="file-chip">${escapeHtml(s)}</span>`).join('')
+      : `<span class="empty-note">No stack manifests detected yet.</span>`;
+
+  const strategyCardsHtml =
+    check.goals.length > 0
+      ? check.goals
+          .map((g) => {
+            const engTags = (g.engineeringTypes || [])
+              .map((lbl) => `<span class="type-pill">${escapeHtml(lbl)}</span>`)
+              .join('');
+            const taskHtml =
+              g.tasks && g.tasks.length > 0
+                ? `<div class="strat-sub-list">${g.tasks
+                    .map(
+                      (t) => `
+                    <div class="strat-sub-row">
+                      <span><strong>${escapeHtml(t.id)}</strong> ${escapeHtml(t.title)}</span>
+                      <span class="type-row">${(t.strategy?.labels || [])
+                        .map((lbl) => `<span class="type-pill">${escapeHtml(lbl)}</span>`)
+                        .join('')}</span>
+                    </div>`
+                    )
+                    .join('')}</div>`
+                : '';
+            const cpHtml =
+              g.checkpoints && g.checkpoints.length > 0
+                ? `<div class="strat-cp-list">${g.checkpoints
+                    .map((cp) => {
+                      const cls =
+                        cp.status === 'passed'
+                          ? 'pill-ok'
+                          : cp.status === 'escalated'
+                            ? 'pill-err'
+                            : cp.status === 'reopened' || cp.status === 'rework'
+                              ? 'pill-warn'
+                              : 'pill-info';
+                      return `
+                        <div class="strat-cp-row">
+                          <span><strong>${escapeHtml(cp.id)}</strong> ${escapeHtml(cp.title)} <code>${escapeHtml(cp.verify)}</code></span>
+                          <span class="status-pill ${cls}">${escapeHtml(cp.status)} (${cp.retries || 0}/${cp.maxRetries || 3})</span>
+                        </div>`;
+                    })
+                    .join('')}</div>`
+                : '';
+            return `
+              <div class="strat-goal-card">
+                <div class="card-head">
+                  <div>
+                    <strong>${escapeHtml(g.id)} &middot; ${escapeHtml(g.title)}</strong>
+                    <div class="type-row" style="margin-top:6px">${engTags}</div>
+                  </div>
+                </div>
+                ${taskHtml}
+                ${cpHtml}
+              </div>`;
+          })
+          .join('')
+      : `<div class="empty-note">Define goals in roadmap/plan.md to generate automatic engineering strategies and checkpoints.</div>`;
 
   return `<!doctype html>
 <html lang="en">
@@ -344,6 +412,38 @@ function renderBoardHtml(state) {
   .goal-body { flex: 1; min-width: 0; }
   .goal-title { font-size: 14px; font-weight: 700; color: var(--ink); }
   .goal-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .type-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .type-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--olive);
+    background: #ECF3EE;
+    border: 1px solid #C8DDD0;
+    border-radius: 6px;
+    padding: 2px 7px;
+  }
+  .strat-goal-card {
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .strat-sub-list, .strat-cp-list { display: flex; flex-direction: column; gap: 6px; }
+  .strat-sub-row, .strat-cp-row {
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 11px;
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .strat-cp-row code { background: #F1EEE6; padding: 1px 6px; border-radius: 5px; font-size: 11px; margin-left: 6px; }
 
   .check-split { display: grid; grid-template-columns: 1fr 156px; gap: 16px; align-items: center; }
   .pass-banner { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -497,6 +597,7 @@ function renderBoardHtml(state) {
       </div>
       <nav class="nav">
         <button class="nav-btn active" data-tab="board">Board</button>
+        <button class="nav-btn" data-tab="strategy">Strategy</button>
         <button class="nav-btn" data-tab="plan">Plan</button>
         <button class="nav-btn" data-tab="check">Check</button>
         <button class="nav-btn" data-tab="receipt">Receipt</button>
@@ -621,6 +722,24 @@ function renderBoardHtml(state) {
       </div>
     </section>
 
+    <!-- STRATEGY TAB (Roadmap -> Engineering Types & Checkpoints) -->
+    <section class="tab-panel" id="tab-strategy">
+      <div class="card">
+        <div class="card-head">
+          <h2>Repository Discovery (${discovery.sourceFileCount} source &middot; ${discovery.testFileCount} tests)</h2>
+          <span class="status-pill pill-info">Zero LLM calls</span>
+        </div>
+        <div class="file-chips">${stackBadges}</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Per-Goal &amp; Per-Task Engineering Strategy + Checkpoints</h2>
+          <span class="status-pill pill-ok">${check.checkpoints ? check.checkpoints.length : 0} checkpoints</span>
+        </div>
+        ${strategyCardsHtml}
+      </div>
+    </section>
+
     <!-- PLAN TAB -->
     <section class="tab-panel" id="tab-plan">
       <div class="card">
@@ -657,7 +776,7 @@ function renderBoardHtml(state) {
 </div>
 
 <footer class="footer">
-  <div><span class="dot-live"></span>Planlock v1.0.1 &middot; ${escapeHtml(state.repoName)} &middot; localhost</div>
+  <div><span class="dot-live"></span>Planlock v1.2.0 &middot; ${escapeHtml(state.repoName)} &middot; localhost</div>
   <div>Open Source (MIT) &middot; Works with Claude Code, Cursor, Copilot, Codex, and Antigravity</div>
 </footer>
 

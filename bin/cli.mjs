@@ -6,9 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { openLoopbackUrl, startBoardServer } from '../src/board.mjs';
 import { runCheck } from '../src/check.mjs';
 import { createDemoWorkspace, runDemo } from '../src/demo.mjs';
-import { approvePlan } from '../src/lock.mjs';
-import { DEFAULT_CONFIG, DEFAULT_CONFIG_PATH, DEFAULT_PLAN_MD, DEFAULT_PLAN_PATH } from '../src/plan.mjs';
+import { discoverRepository } from '../src/discover.mjs';
+import { approvePlan, updateCheckpointStatus } from '../src/lock.mjs';
+import { DEFAULT_CONFIG, DEFAULT_CONFIG_PATH, DEFAULT_PLAN_MD, DEFAULT_PLAN_PATH, readPlanFromRepo } from '../src/plan.mjs';
 import { generateReceipt } from '../src/receipt.mjs';
+import { runShipGate } from '../src/ship-guard-bridge.mjs';
+import { buildPlanStrategy } from '../src/strategy.mjs';
 import { getPreCommitHookStatus, installPreCommitHook, uninstallPreCommitHook } from '../src/hook.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -74,11 +77,17 @@ Planlock v${pkg.version} -- Build products with AI. Without the chaos.
 
 Usage:
   planlock demo                                   Run 10-second local demo (0 API keys)
+  planlock discover [--dir <path>] [--json]       Inspect existing repo stack, tests, and protected risks
   planlock init [--dir <path>]                    Create roadmap/plan.md, config, and agent skills
-  planlock approve [--dir <path>]                 Approve and lock goals, protected files, and tests (alias: lock)
-  planlock check [--dir <path>] [--json]          Catch weakened tests, protected edits, and plan drift
+  planlock plan [--dir <path>] [--json]           Auto-select engineering types & checkpoints per goal/task
+  planlock approve [--dir <path>]                 Approve and lock goals, checkpoints, files, and tests (alias: lock)
+  planlock check [--dir <path>] [--json]          Catch weakened tests, protected edits, drift, and reopened checkpoints
     [--strict-drift]                              Exit 1 on plan drift warnings as well as blocked checks
     [--allow-test-edit --reason "<why>"]          Record an explicit human override for intentional test changes
+  planlock checkpoint <pass|fail> <ID> [--evidence "<note>"]
+                                                  Record a checkpoint result (enforces maxRetries escalation)
+  planlock ship [--dir <path>] [--json]           Run Planlock + optional agent-ship-guard -> unified PR receipt
+    [--skip-ship-guard] [--ship-guard-bin <path>] [--format md|json] [--out <f>]
   planlock receipt [--format md|json] [--out <f>] Generate a verifiable PR launch receipt
   planlock hook <install|uninstall|status> [--dir <path>] [--strict-drift]
                                                   Manage the Git pre-commit guard hook
@@ -123,6 +132,91 @@ async function main() {
       console.log('Next step: edit roadmap/plan.md in plain English, then run "planlock approve".');
     }
     process.exit(0);
+  }
+
+  if (command === 'discover') {
+    const report = discoverRepository(repoRoot);
+    if (flags.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`Planlock Discovery -- ${report.repoName}`);
+      console.log(`  Stack:              ${report.stack.length ? report.stack.join(', ') : 'None detected yet'}`);
+      console.log(`  Files scanned:      ${report.totalFiles} (${report.sourceFileCount} source, ${report.testFileCount} tests)`);
+      console.log(`  Suggested protect:  ${report.suggestedProtectedFiles.length ? report.suggestedProtectedFiles.join(', ') : 'None'}`);
+      if (report.unknowns.length > 0) {
+        console.log('  Needs attention:');
+        for (const u of report.unknowns) console.log(`    - ${u}`);
+      }
+    }
+    process.exit(0);
+  }
+
+  if (command === 'plan') {
+    const planRes = readPlanFromRepo(repoRoot);
+    if (!planRes.exists || !planRes.plan) {
+      throw new Error(`No plan found at ${planRes.planPath}. Run "planlock init" first.`);
+    }
+    const strategy = buildPlanStrategy(planRes.plan);
+    if (flags.json) {
+      console.log(JSON.stringify(strategy, null, 2));
+    } else {
+      console.log(`Planlock Engineering Strategy -- ${strategy.planTitle}`);
+      for (const g of strategy.goals) {
+        console.log(`\n  [${g.id}] ${g.title}`);
+        console.log(`    Engineering types: ${g.strategy.labels.join(', ')}`);
+        console.log(`    Disciplines:       ${g.strategy.disciplines.join(', ')}`);
+        if (g.tasks.length > 0) {
+          console.log('    Tasks:');
+          for (const t of g.tasks) {
+            console.log(`      - [${t.id}] ${t.title} -> ${t.strategy.labels.join(', ')}`);
+          }
+        }
+      }
+    }
+    process.exit(0);
+  }
+
+  if (command === 'checkpoint') {
+    const action = rest[0];
+    const cpId = rest[1];
+    if ((action !== 'pass' && action !== 'fail') || !cpId) {
+      throw new Error('Usage: planlock checkpoint <pass|fail> <CHECKPOINT_ID> [--evidence "<note>"]');
+    }
+    const updated = updateCheckpointStatus(
+      repoRoot,
+      cpId,
+      action === 'pass',
+      flags.evidence ? String(flags.evidence) : ''
+    );
+    if (flags.json) {
+      console.log(JSON.stringify(updated, null, 2));
+    } else {
+      console.log(`Checkpoint ${updated.id}: ${updated.status} (retries ${updated.retries}/${updated.maxRetries})`);
+      if (updated.escalationReason) console.log(`  ${updated.escalationReason}`);
+    }
+    process.exit(updated.status === 'escalated' ? 1 : 0);
+  }
+
+  if (command === 'ship') {
+    const format = flags.format === 'json' ? 'json' : 'md';
+    const shipRes = runShipGate(repoRoot, {
+      strictDrift: Boolean(flags['strict-drift']),
+      allowTestEdit: Boolean(flags['allow-test-edit']),
+      reason: flags.reason ? String(flags.reason) : '',
+      skipShipGuard: Boolean(flags['skip-ship-guard']),
+      shipGuardBin: flags['ship-guard-bin'] ? String(flags['ship-guard-bin']) : undefined,
+      format,
+      outPath: flags.out ? String(flags.out) : undefined,
+      recordActivity: Boolean(flags['record-activity']),
+    });
+    if (flags.json || (!flags.out && format === 'json')) {
+      console.log(JSON.stringify(shipRes.receipt, null, 2));
+    } else if (flags.out) {
+      console.log(`Ship gate: ${shipRes.overallStatus} (receipt written to ${flags.out})`);
+    } else {
+      process.stdout.write(shipRes.markdown);
+    }
+    process.exit(shipRes.combinedBlocked > 0 ? 1 : 0);
   }
 
   if (command === 'approve' || command === 'lock') {

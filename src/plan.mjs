@@ -127,6 +127,8 @@ export function parsePlanMarkdown(markdownText, repoRoot = null) {
           id,
           title: description,
           files: [],
+          tasks: [],
+          checkpoints: [],
           status: 'on-track',
           hash: sha256Text(`${id}:${description}`),
         };
@@ -148,6 +150,54 @@ export function parsePlanMarkdown(markdownText, repoRoot = null) {
               return toPosixPath(f);
             });
           currentGoal.files.push(...parsedFiles);
+          continue;
+        }
+        const taskMatch = trimmed.match(/^[-*]?\s*task(?:\s+\[([A-Za-z0-9_-]+)\])?\s*:\s*(.+)$/i);
+        if (taskMatch) {
+          const rawParts = taskMatch[2].split('|').map((p) => p.trim());
+          const taskTitle = rawParts[0];
+          const taskFiles = [];
+          let taskStatus = 'pending';
+          for (const seg of rawParts.slice(1)) {
+            const fm = seg.match(/^files\s*:\s*(.+)$/i);
+            if (fm) {
+              for (const f of fm[1].split(',').map((x) => x.trim().replace(/^`|`$/g, '')).filter(Boolean)) {
+                taskFiles.push(repoRoot ? resolveSafeRepoPath(repoRoot, f).relPath : toPosixPath(f));
+              }
+            }
+            const sm = seg.match(/^status\s*:\s*(.+)$/i);
+            if (sm) taskStatus = sm[1].trim().toLowerCase();
+          }
+          currentGoal.tasks.push({
+            id: taskMatch[1] ? taskMatch[1].toUpperCase() : `${currentGoal.id}-T${currentGoal.tasks.length + 1}`,
+            title: taskTitle,
+            files: [...new Set(taskFiles)],
+            status: taskStatus,
+          });
+          continue;
+        }
+        const cpMatch = trimmed.match(/^[-*]?\s*checkpoint(?:\s+\[([A-Za-z0-9_-]+)\])?\s*:\s*(.+)$/i);
+        if (cpMatch) {
+          const rawParts = cpMatch[2].split('|').map((p) => p.trim());
+          const cpTitle = rawParts[0];
+          let verify = 'planlock check';
+          let maxRetries = 3;
+          let cpStatus = 'pending';
+          for (const seg of rawParts.slice(1)) {
+            const vm = seg.match(/^verify\s*:\s*(.+)$/i);
+            if (vm) verify = vm[1].trim();
+            const rm = seg.match(/^maxretries\s*:\s*(\d+)$/i);
+            if (rm) maxRetries = Math.max(1, Number(rm[1]));
+            const sm = seg.match(/^status\s*:\s*(.+)$/i);
+            if (sm) cpStatus = sm[1].trim().toLowerCase();
+          }
+          currentGoal.checkpoints.push({
+            id: cpMatch[1] ? cpMatch[1].toUpperCase() : `${currentGoal.id}-CP${currentGoal.checkpoints.length + 1}`,
+            title: cpTitle,
+            verify,
+            maxRetries,
+            status: cpStatus,
+          });
           continue;
         }
         const statusMatch = trimmed.match(/^[-*]?\s*status\s*:\s*(.+)$/i);

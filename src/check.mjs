@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { evaluateCheckpoints } from './checkpoints.mjs';
 import { detectPlanDrift } from './drift.mjs';
 import { appendLockActivity, readLockFile } from './lock.mjs';
 import { loadConfig, readPlanFromRepo } from './plan.mjs';
+import { buildPlanStrategy } from './strategy.mjs';
 import { analyzeTestSource, detectTestTampering } from './test-tamper.mjs';
 import { matchesAnyGlob, sha256File, walkRepoFiles } from './utils.mjs';
 
@@ -197,6 +199,13 @@ export function runCheck(repoRoot, options = {}) {
     });
   }
 
+  // Evaluate first-class checkpoints (auto-reopen passed checkpoints impacted by drift/blocked edits)
+  const cpEval = evaluateCheckpoints(lock, plan, drift, findings);
+  findings.push(...cpEval.findings);
+  const checkpointsClean = !cpEval.findings.some((f) => f.severity === 'blocked');
+  const strategy = buildPlanStrategy(plan);
+  const strategyByGoalId = new Map(strategy.goals.map((sg) => [sg.id, sg]));
+
   const blockedCount = findings.filter((f) => f.severity === 'blocked').length;
   const warningCount = findings.filter((f) => f.severity === 'warning').length;
 
@@ -204,29 +213,39 @@ export function runCheck(repoRoot, options = {}) {
     (protectedClean ? 1 : 0) +
     (testsClean ? 1 : 0) +
     (driftClean ? 1 : 0) +
-    (lockHashClean ? 1 : 0);
+    (lockHashClean && checkpointsClean ? 1 : 0);
 
   const status = blockedCount > 0 ? 'BLOCKED' : warningCount > 0 ? 'WARN' : 'PASS';
   const durationMs = Number((performance.now() - startedAt).toFixed(2));
 
-  // Build per-goal status for plain-English board and CLI display
+  // Build per-goal status + auto-selected engineering types for plain-English board and CLI display
   const driftedIds = new Set(drift.driftedGoals.map((d) => d.id));
-  const blockedFiles = new Set(findings.filter((f) => f.severity === 'blocked').map((f) => f.file));
+  const blockedFiles = new Set(
+    findings.filter((f) => f.severity === 'blocked' && !f.goalId).map((f) => f.file)
+  );
+  const blockedGoalIds = new Set(
+    findings.filter((f) => f.severity === 'blocked' && f.goalId).map((f) => f.goalId)
+  );
 
   const goals = plan.goals.map((g) => {
     let state = 'on-track';
-    if (g.files.some((f) => blockedFiles.has(f))) {
+    if (blockedGoalIds.has(g.id) || g.files.some((f) => blockedFiles.has(f))) {
       state = 'blocked';
     } else if (driftedIds.has(g.id)) {
       state = 'check-needed';
     } else if (g.status === 'completed' || g.status === 'done') {
       state = 'completed';
     }
+    const sg = strategyByGoalId.get(g.id);
+    const goalCheckpoints = cpEval.checkpoints.filter((c) => c.goalId === g.id);
     return {
       id: g.id,
       title: g.title,
       files: g.files,
       state,
+      engineeringTypes: sg ? sg.strategy.labels : [],
+      tasks: sg ? sg.tasks : [],
+      checkpoints: goalCheckpoints,
     };
   });
 
@@ -249,11 +268,17 @@ export function runCheck(repoRoot, options = {}) {
     protectedCount: Object.keys(lock.protectedFiles || {}).length,
     testCount: testEntries.length,
     goals,
+    strategy,
+    checkpoints: cpEval.checkpoints,
     checks: [
       { id: 'protected', label: 'Protected files unchanged', passed: protectedClean },
       { id: 'tests', label: 'Tests intact (no skipped or weakened checks)', passed: testsClean },
       { id: 'drift', label: 'Code aligned with approved plan goals', passed: driftClean },
-      { id: 'baseline', label: 'Approved plan baseline up to date', passed: lockHashClean },
+      {
+        id: 'baseline',
+        label: 'Approved plan baseline and checkpoints healthy',
+        passed: lockHashClean && checkpointsClean,
+      },
     ],
     findings,
     drift,

@@ -52,14 +52,38 @@ Planlock Demo -- FocusBoard (AI Work Organizer)
 
 ---
 
-## How It Works (4 Plain Steps)
+## How It Works (5 Plain Steps)
 
 | Step | What You Do | Command |
 | :--- | :--- | :--- |
-| **1. Turn your idea into a plan** | Write plain goals and protected files in `roadmap/plan.md` | `planlock init` |
-| **2. Approve your plan** | Lock goals, protected files, and test baselines in Git | `planlock approve` |
-| **3. Let AI build, then check** | Catch weakened tests, protected edits, and plan drift | `planlock check` |
-| **4. Ship with proof** | Generate a plain-English + JSON receipt for your PR | `planlock receipt` |
+| **1. Inspect what exists** | Scan your real stack, tests, and sensitive files first | `planlock discover` |
+| **2. Pick engineering rules** | Auto-select the right playbooks per goal and per task | `planlock plan` |
+| **3. Approve your plan** | Lock goals, checkpoints, protected files, and tests in Git | `planlock approve` |
+| **4. Catch AI shortcuts** | Catch weakened tests (JS/TS + Python), protected edits, drift, and reopened checkpoints | `planlock check` |
+| **5. Ship with unified proof** | Combine Planlock + optional `agent-ship-guard` scan into 1 PR receipt | `planlock ship` |
+
+Want checks to run automatically on every Git commit?
+
+```bash
+npx --yes github:Richard-Ewing/planlock hook install
+```
+
+---
+
+## Automatic Engineering Strategy Per Goal And Per Task
+
+You do not need an engineering degree to know which safety checks a feature needs. Run `planlock plan` and Planlock automatically picks the right playbooks for **each goal** and **each sub-task** based on plain English and linked files:
+
+| Plain-English Goal Or Task | Auto-Selected Playbook | Automatic Checkpoints |
+| :--- | :--- | :--- |
+| Login, sessions, billing, permissions | **Security + Auth** | Bad-token rejection, protected auth files |
+| Databases, migrations, delete safety | **Data + Recovery** | Delete-guard tests, rollback check |
+| Screens, forms, dashboards, layouts | **UI + Accessibility** | Empty/error states, mobile & keyboard check |
+| Endpoints, webhooks, CLIs, workers | **API + Reliability** | Structured fail-closed errors, contract check |
+| Prompts, RAG, scoring, agents | **AI + Evaluation** | Real sample cases, model-down fallback |
+| Wording, typos, README updates | **Light Copy + Docs** | Skips heavy checks (**0** fake paperwork) |
+
+Checkpoints enforce a retry cap (`maxRetries: 3` -> escalates to a human instead of looping endlessly) and **automatically reopen** (`CHECKPOINT_REOPENED`) if an upstream goal drifts or a linked file is modified.
 
 ---
 
@@ -122,7 +146,7 @@ npx --yes github:Richard-Ewing/planlock check --allow-test-edit --reason "Updati
 
 Senior engineers should know exactly what Planlock proves and what it does **not** claim to prove:
 
-1. **Supported test frameworks:** Structural test-integrity checks target JavaScript and TypeScript files using `node:test`, `vitest`, `jest`, and `mocha` (`expect(...).<matcher>` and `assert.<fn>`).
+1. **Supported test frameworks:** Structural test-integrity checks target JavaScript/TypeScript (`node:test`, `vitest`, `jest`, `mocha`) and Python (`pytest`, `unittest` in `test_*.py` / `*_test.py`).
 2. **What test-integrity catches:** Deleted test files, added `.skip` / `.only` / `xit` / `fit` guards, dropped strict assertion counts, matcher downgrades (`toBe`, `toEqual`, `toStrictEqual`, `toThrow` downgraded to `toBeDefined`, `toBeTruthy`, or `assert.ok`), and trivial tautologies (`expect(true).toBe(true)`). Legitimate additive strict tests pass without friction.
 3. **What structural checks cannot prove:** Static test analysis does **not** execute your test suite and cannot prove that a passing test semantically verifies every business rule. Run `planlock check` alongside your actual test runner (`npm test`).
 4. **Direct vs. inferred plan drift:** When a goal changes in `roadmap/plan.md`, Planlock lists `directFiles` (explicitly mapped under that goal) separately from `inferredFiles` (discovered through static relative `import` / `require` statements up to depth 2). Dynamic runtime imports are not resolved.
@@ -145,10 +169,15 @@ Latency varies with local disk speed, OS filesystem caching, and repository file
 
 | Claim | Source File | Verification Test |
 | :--- | :--- | :--- |
+| Repository stack, test, and sensitive-file discovery | [`src/discover.mjs`](./src/discover.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](./test/v12-strategy-checkpoints.test.mjs) |
+| Automatic per-goal & per-task engineering playbooks (**6** profiles) | [`src/strategy.mjs`](./src/strategy.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](./test/v12-strategy-checkpoints.test.mjs) |
+| Intelligent checkpoints (retry cap escalation + auto-reopen on drift) | [`src/checkpoints.mjs`](./src/checkpoints.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](./test/v12-strategy-checkpoints.test.mjs) |
+| Unified `planlock ship` handoff to `agent-ship-guard` | [`src/ship-guard-bridge.mjs`](./src/ship-guard-bridge.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](./test/v12-strategy-checkpoints.test.mjs) |
 | SHA-256 plan and protected-file lockfile | [`src/lock.mjs`](./src/lock.mjs) | [`test/lock.test.mjs`](./test/lock.test.mjs) |
 | Directory traversal and absolute path rejection | [`src/utils.mjs`](./src/utils.mjs) | [`test/lock.test.mjs`](./test/lock.test.mjs) |
-| JS/TS `.skip`, `.only`, weakened matcher, and tautology detection | [`src/test-tamper.mjs`](./src/test-tamper.mjs) | [`test/test-tamper.test.mjs`](./test/test-tamper.test.mjs) |
+| JS/TS & Python `pytest` test-tamper detection | [`src/test-tamper.mjs`](./src/test-tamper.mjs) | [`test/test-tamper.test.mjs`](./test/test-tamper.test.mjs) |
 | Direct vs. inferred static import drift separation (cycle-safe) | [`src/drift.mjs`](./src/drift.mjs) | [`test/drift.test.mjs`](./test/drift.test.mjs) |
+| Git pre-commit hook installer (worktree + `npx` fallback) | [`src/hook.mjs`](./src/hook.mjs) | [`test/hook.test.mjs`](./test/hook.test.mjs) |
 | Full check engine, `--allow-test-edit --reason`, and receipts | [`src/check.mjs`](./src/check.mjs), [`src/receipt.mjs`](./src/receipt.mjs) | [`test/check-receipt.test.mjs`](./test/check-receipt.test.mjs) |
 | Loopback-only (`127.0.0.1`) live local board server | [`src/board.mjs`](./src/board.mjs) | [`test/board.test.mjs`](./test/board.test.mjs) |
 | ReDoS-immune glob matcher, nested `expect()`, regex literals, CLI flags | [`src/utils.mjs`](./src/utils.mjs), [`src/test-tamper.mjs`](./src/test-tamper.mjs) | [`test/hardening.test.mjs`](./test/hardening.test.mjs) |

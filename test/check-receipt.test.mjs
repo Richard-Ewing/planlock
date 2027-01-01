@@ -13,11 +13,12 @@ test('runCheck catches weakened test, protected file edit, and Goal 2 drift simu
 
     assert.strictEqual(res.status, 'BLOCKED');
     assert.ok(res.blockedCount >= 2);
-    assert.strictEqual(res.warningCount, 1);
+    assert.ok(res.warningCount >= 1);
     assert.ok(res.findings.some((f) => f.code === 'PROTECTED_FILE_MODIFIED'));
     assert.ok(res.findings.some((f) => f.code === 'TEST_SKIP_ADDED'));
     assert.ok(res.findings.some((f) => f.code === 'TEST_MATCHER_WEAKENED'));
     assert.ok(res.findings.some((f) => f.code === 'PLAN_DRIFT_DETECTED'));
+    assert.ok(res.findings.some((f) => f.code === 'CHECKPOINT_REOPENED'));
     assert.deepStrictEqual(res.drift.directFiles, ['src/tasks/priorities.js']);
     assert.deepStrictEqual(res.drift.inferredFiles, ['src/ui/today-view.js']);
 

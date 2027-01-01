@@ -14,12 +14,20 @@ A calm daily work organizer that captures tasks fast, picks your top 3 prioritie
 ## Goals
 - [G1] Capture a new task in under 3 seconds
   - Files: src/tasks/capture.js
+  - Task [G1-T1]: Build quick-capture task input validation | Files: src/tasks/capture.js | Status: completed
+  - Checkpoint [G1-CP1]: Reject empty titles and preserve saved tasks | Verify: npm test | Status: passed
   - Status: completed
-- [G2] Pick top 3 morning priorities automatically
+- [G2] Pick top 3 morning priorities automatically with AI ranking
   - Files: src/tasks/priorities.js
+  - Task [G2-T1]: Rank incomplete tasks by morning priority score | Files: src/tasks/priorities.js | Status: completed
+  - Task [G2-T2]: Render clean morning focus view for daily screen | Files: src/ui/today-view.js | Status: in-progress
+  - Checkpoint [G2-CP1]: Top 3 ranking returns deterministic results on sample tasks | Verify: npm test | Status: passed
   - Status: on-track
-- [G3] Never delete saved user tasks silently
-  - Files: src/storage/delete-guard.js
+- [G3] Never delete saved user tasks silently and enforce session auth
+  - Files: src/storage/delete-guard.js, src/auth/session.js
+  - Task [G3-T1]: Require active user session before account actions | Files: src/auth/session.js | Status: completed
+  - Task [G3-T2]: Require explicit confirmation before deleting any saved task | Files: src/storage/delete-guard.js | Status: completed
+  - Checkpoint [G3-CP1]: Unconfirmed delete throws error and leaves task intact | Verify: npm test | Status: passed
   - Status: on-track
 
 ## Protected Files
@@ -29,8 +37,8 @@ A calm daily work organizer that captures tasks fast, picks your top 3 prioritie
 `;
 
 const FOCUSBOARD_PLAN_V2_DRIFT = FOCUSBOARD_PLAN_V1.replace(
-  '- [G2] Pick top 3 morning priorities automatically',
-  '- [G2] Pick top 3 morning priorities based on due date and effort'
+  '- [G2] Pick top 3 morning priorities automatically with AI ranking',
+  '- [G2] Pick top 3 morning priorities based on due date, effort, and AI ranking'
 );
 
 const FILES = {

@@ -1,29 +1,23 @@
 # Planlock
 
-> Open-source, Git-native, zero-dependency toolkit that locks approved product plans in Git, protects critical files from unauthorized AI edits, catches weakened or skipped JS/TS tests, separates direct vs. inferred plan drift, and generates verifiable launch receipts.
+> Open-source, Git-native, zero-dependency toolkit that inspects your repository, auto-selects per-goal and per-task engineering playbooks, locks approved plans and checkpoints in Git, protects critical files, catches weakened JS/TS and Python pytest tests, separates direct vs. inferred drift, and pairs with agent-ship-guard for verifiable launch receipts.
 
 ## Commands
 
 - `planlock demo`: Run a 10-second self-contained walkthrough on a sample AI Work Organizer app (zero API keys).
+- `planlock discover [--json]`: Inspect real repo stack, tests, suggested protected files, and unknowns before planning.
 - `planlock init`: Create `roadmap/plan.md`, `planlock.config.json`, and drop-in agent skills under `.planlock/skills/`.
-- `planlock approve` (alias `planlock lock`): Lock approved product goals, protected file hashes, and baseline test assertions into `plan.lock.json`.
-- `planlock check [--json] [--allow-test-edit --reason "..."]`: Deterministically verify plan lock, protected files, test integrity, and direct/inferred plan drift.
+- `planlock plan [--json]`: Auto-select engineering playbooks and checkpoints per goal and per task.
+- `planlock approve` (alias `planlock lock`): Lock approved goals, strategy, checkpoints, protected file hashes, and test inventories into `plan.lock.json`.
+- `planlock check [--json] [--allow-test-edit --reason "..."]`: Deterministically verify plan lock, protected files, JS/TS + Python test integrity, drift, and checkpoint impact.
+- `planlock checkpoint <pass|fail> <ID>`: Record checkpoint outcomes and enforce `maxRetries` escalation.
+- `planlock ship [--json] [--out <file>]`: Run Planlock + optional local `agent-ship-guard` scan into 1 unified PR receipt.
+- `planlock hook <install|uninstall|status>`: Manage the Git pre-commit guard hook (worktree + `npx` safe).
 - `planlock receipt [--format md|json] [--out <file>]`: Generate a verifiable PR launch receipt.
-- `planlock board [--port 4173]`: Launch an optional loopback-only (`127.0.0.1`) visual board reading real repository files.
-
-## Core Source Files
-
-- `bin/cli.mjs`: CLI command router.
-- `src/plan.mjs`: Plain-English `roadmap/plan.md` parser and templates.
-- `src/lock.mjs`: SHA-256 baseline lock generator and reader.
-- `src/test-tamper.mjs`: JS/TS structural test-integrity checker (`node:test`, `vitest`, `jest`, `mocha`).
-- `src/drift.mjs`: Direct goal-to-file mapping plus inferred static import graph walker.
-- `src/check.mjs`: Master deterministic check orchestrator.
-- `src/receipt.mjs`: Markdown and JSON launch receipt builder.
-- `src/board.mjs`: Local loopback HTTP board server.
-- `src/demo.mjs`: Self-contained FocusBoard walkthrough.
+- `planlock board [--demo] [--port 4173]`: Launch an optional loopback-only (`127.0.0.1`) visual board reading real repository files.
 
 ## Links
 
 - Repository: https://github.com/Richard-Ewing/planlock
+- Companion delivery scanner: https://github.com/Richard-Ewing/agent-ship-guard
 - Author: Richard Ewing (https://github.com/Richard-Ewing)
