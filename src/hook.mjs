@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const START_MARKER = '# planlock-hook:start';
 const END_MARKER = '# planlock-hook:end';
-const DEFAULT_FALLBACK = 'npx --yes github:Richard-Ewing/planlock';
+const DEFAULT_FALLBACK = 'npx --yes planlock';
 
 function buildHookBlock({ strictDrift = false, command = null } = {}) {
   const flags = strictDrift ? ' --strict-drift' : '';

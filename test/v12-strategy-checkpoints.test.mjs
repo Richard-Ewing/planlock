@@ -142,18 +142,34 @@ test('runShipGate composes planlock + agent-ship-guard cleanly and blocks traver
     // 2. Reject path traversal in outPath
     assert.throws(() => runShipGate(dir, { skipShipGuard: true, outPath: '../escape.md' }), /escapes repository root/);
 
-    // 3. Real handoff against a synthetic ship-guard CLI script emitting JSON blockers
-    const fakeGuard = path.join(dir, 'fake-ship-guard.mjs');
+    // 3. Real handoff against array-shaped agent-ship-guard JSON payload (blockers + warnings)
+    const arrayGuard = path.join(dir, 'array-ship-guard.mjs');
     fs.writeFileSync(
-      fakeGuard,
-      `console.log(JSON.stringify({ scannedFiles: 4, durationMs: 2.1, blockers: 1, warnings: 0, findings: [{ ruleId: 'SEC_TEST', severity: 'BLOCK', file: 'src/a.js', line: 1, message: 'Test blocker' }] })); process.exit(1);\n`
+      arrayGuard,
+      `console.log(JSON.stringify({ scannedFiles: 4, durationMs: 2.1, blockers: [{ ruleId: 'SEC_TEST', severity: 'BLOCK', file: 'src/a.js', line: 1, message: 'Test blocker' }], warnings: [{ ruleId: 'SLOP_PHRASE', severity: 'WARN', file: 'README.md', line: 2, message: 'Test warn' }], findings: [{ ruleId: 'SEC_TEST', severity: 'BLOCK', file: 'src/a.js', line: 1, message: 'Test blocker' }, { ruleId: 'SLOP_PHRASE', severity: 'WARN', file: 'README.md', line: 2, message: 'Test warn' }] })); process.exit(1);\n`
     );
-    const blocked = runShipGate(dir, { shipGuardBin: fakeGuard });
+    const blocked = runShipGate(dir, { shipGuardBin: arrayGuard });
     assert.strictEqual(blocked.overallStatus, 'BLOCKED');
     assert.strictEqual(blocked.shipGuard.executed, true);
+    assert.strictEqual(blocked.shipGuard.status, 'BLOCKED');
     assert.strictEqual(blocked.shipGuard.blockers, 1);
+    assert.strictEqual(blocked.shipGuard.warnings, 1);
+    assert.strictEqual(blocked.shipGuard.findings.length, 2);
     assert.ok(blocked.markdown.includes('Hold Launch (1 blocked check(s))'));
     assert.ok(blocked.markdown.includes('Delivery Safety Scan'));
+
+    // 3b. Array-shaped warning-only payload maps to WARN (not ERROR)
+    const warnGuard = path.join(dir, 'warn-ship-guard.mjs');
+    fs.writeFileSync(
+      warnGuard,
+      `console.log(JSON.stringify({ scannedFiles: 4, durationMs: 1.4, blockers: [], warnings: [{ ruleId: 'SLOP_PHRASE', severity: 'WARN', file: 'README.md', line: 2, message: 'Test warn' }], findings: [{ ruleId: 'SLOP_PHRASE', severity: 'WARN', file: 'README.md', line: 2, message: 'Test warn' }] })); process.exit(0);\n`
+    );
+    const warned = runShipGate(dir, { shipGuardBin: warnGuard });
+    assert.strictEqual(warned.overallStatus, 'WARN');
+    assert.strictEqual(warned.shipGuard.status, 'WARN');
+    assert.strictEqual(warned.shipGuard.blockers, 0);
+    assert.strictEqual(warned.shipGuard.warnings, 1);
+    assert.strictEqual(warned.shipGuard.findings.length, 1);
 
     // 4. Fail closed on malformed/null JSON output from external ship-guard
     const badGuard = path.join(dir, 'bad-ship-guard.mjs');
@@ -192,9 +208,10 @@ test('CLI discover, plan, checkpoint, ship, and board Strategy tab work end-to-e
     const shipJson = JSON.parse(shipProc.stdout);
     assert.strictEqual(shipJson.overallStatus, 'PASS');
 
+    const pkgVersion = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
     handle = await startBoardServer(dir, { port: 0 });
     const html = await (await fetch(handle.url + '/', { headers: { Connection: 'close' } })).text();
-    assert.ok(html.includes('Planlock v1.2.1'));
+    assert.ok(html.includes(`Planlock v${pkgVersion}`));
     assert.ok(html.includes('Selected Engineering Types (Plain-English "Why")'));
     assert.ok(html.includes('Security + Auth'));
     assert.ok(html.includes('If skipped:'));

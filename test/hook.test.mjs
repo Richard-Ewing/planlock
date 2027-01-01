@@ -24,7 +24,7 @@ test('installs, reports status, updates idempotently, and removes pre-commit hoo
     const first = fs.readFileSync(installed.hookPath, 'utf8');
     assert.ok(first.startsWith('#!/bin/sh\n'));
     assert.ok(first.includes('command -v planlock'));
-    assert.ok(first.includes('npx --yes github:Richard-Ewing/planlock check --strict-drift'));
+    assert.ok(first.includes('npx --yes planlock check --strict-drift'));
 
     // Reinstall idempotently without duplicating block
     installPreCommitHook(dir, { strictDrift: false });

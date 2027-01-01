@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { runCheck } from './check.mjs';
@@ -8,6 +9,10 @@ import { readPlanFromRepo } from './plan.mjs';
 import { generateReceipt } from './receipt.mjs';
 import { ENGINEERING_PLAYBOOKS } from './strategy.mjs';
 import { escapeHtml } from './utils.mjs';
+
+const PLANLOCK_VERSION = JSON.parse(
+  fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+).version;
 
 function formatShortTime(iso) {
   if (!iso) return 'Not yet';
@@ -888,7 +893,7 @@ function renderBoardHtml(state) {
 </div>
 
 <footer class="footer">
-  <div><span class="dot-live"></span>Planlock v1.2.1 &middot; ${escapeHtml(state.repoName)} &middot; localhost</div>
+  <div><span class="dot-live"></span>Planlock v${escapeHtml(PLANLOCK_VERSION)} &middot; ${escapeHtml(state.repoName)} &middot; localhost</div>
   <div>Open Source (MIT) &middot; Works with Claude Code, Cursor, Copilot, Codex, and Antigravity</div>
 </footer>
 

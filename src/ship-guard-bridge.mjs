@@ -43,7 +43,7 @@ export function runShipGuardScan(repoRoot, options = {}) {
       available: false,
       status: 'SKIPPED',
       reason:
-        'agent-ship-guard not installed locally. Install it or run: npx --yes github:Richard-Ewing/agent-ship-guard . --json',
+        'agent-ship-guard not installed locally. Install it or run: npx --yes agent-ship-guard . --json',
       blockers: 0,
       warnings: 0,
       findings: [],
@@ -97,8 +97,16 @@ export function runShipGuardScan(repoRoot, options = {}) {
     };
   }
 
-  const rawBlockers = parsed.blockers === undefined ? 0 : Number(parsed.blockers);
-  const rawWarnings = parsed.warnings === undefined ? 0 : Number(parsed.warnings);
+  const rawBlockers = Array.isArray(parsed.blockers)
+    ? parsed.blockers.length
+    : parsed.blockers === undefined
+      ? 0
+      : Number(parsed.blockers);
+  const rawWarnings = Array.isArray(parsed.warnings)
+    ? parsed.warnings.length
+    : parsed.warnings === undefined
+      ? 0
+      : Number(parsed.warnings);
   if (!Number.isFinite(rawBlockers) || rawBlockers < 0 || !Number.isFinite(rawWarnings) || rawWarnings < 0) {
     return {
       executed: true,
@@ -112,6 +120,13 @@ export function runShipGuardScan(repoRoot, options = {}) {
     };
   }
 
+  const parsedFindings = Array.isArray(parsed.findings)
+    ? parsed.findings
+    : [
+        ...(Array.isArray(parsed.blockers) ? parsed.blockers : []),
+        ...(Array.isArray(parsed.warnings) ? parsed.warnings : []),
+      ];
+
   return {
     executed: true,
     available: true,
@@ -121,7 +136,7 @@ export function runShipGuardScan(repoRoot, options = {}) {
     durationMs: Number.isFinite(Number(parsed.durationMs)) ? Number(parsed.durationMs) : 0,
     blockers: rawBlockers,
     warnings: rawWarnings,
-    findings: Array.isArray(parsed.findings) ? parsed.findings : [],
+    findings: parsedFindings,
   };
 }
 
@@ -193,7 +208,7 @@ export function runShipGate(repoRoot, options = {}) {
         '## Delivery Safety Scan (`agent-ship-guard`)',
         '',
         `- **Status:** Not run locally (${shipGuard.reason || 'skipped'})`,
-        '- Run standalone: `npx --yes github:Richard-Ewing/agent-ship-guard .`',
+        '- Run standalone: `npx --yes agent-ship-guard .`',
       ].join('\n');
 
   const combinedMarkdown = updatedBaseMarkdown.trimEnd() + '\n' + shipSection + '\n';

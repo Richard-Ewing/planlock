@@ -3,9 +3,10 @@
 **Have an idea? Build it with AI. Keep it on track.**
 
 [![CI](https://github.com/Richard-Ewing/planlock/actions/workflows/ci.yml/badge.svg)](https://github.com/Richard-Ewing/planlock/actions/workflows/ci.yml)
-[![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20.0.0-1e3426)](./package.json)
-[![Zero Dependencies](https://img.shields.io/badge/runtime_dependencies-0-166534)](./package.json)
-[![License: MIT](https://img.shields.io/badge/license-MIT-565249)](./LICENSE)
+[![npm version](https://img.shields.io/npm/v/planlock.svg)](https://www.npmjs.com/package/planlock)
+[![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20.0.0-1e3426)](https://github.com/Richard-Ewing/planlock/blob/main/package.json)
+[![Zero Dependencies](https://img.shields.io/badge/runtime_dependencies-0-166534)](https://github.com/Richard-Ewing/planlock/blob/main/package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-565249)](https://github.com/Richard-Ewing/planlock/blob/main/LICENSE)
 
 AI coding tools write code fast. They also skip failing tests to turn builds green, rewrite files you told them not to touch, and drift away from the product you actually planned.
 
@@ -13,7 +14,7 @@ AI coding tools write code fast. They also skip failing tests to turn builds gre
 
 No cloud accounts. No subscriptions. Zero LLM calls to verify.
 
-![Planlock Overview: Build products with AI without the chaos](./docs/assets/planlock-hero.png)
+![Planlock Overview: Build products with AI without the chaos](https://raw.githubusercontent.com/Richard-Ewing/planlock/main/docs/assets/planlock-hero.png)
 
 ---
 
@@ -22,7 +23,7 @@ No cloud accounts. No subscriptions. Zero LLM calls to verify.
 Run the self-contained walkthrough on a sample **AI Work Organizer** app (creates an isolated temp folder, simulates 3 real AI shortcuts, catches them, fixes them, and cleans up):
 
 ```bash
-npx --yes github:Richard-Ewing/planlock demo
+npx planlock demo
 ```
 
 Real output (measured locally, 0 API keys):
@@ -65,7 +66,7 @@ Planlock Demo -- FocusBoard (AI Work Organizer)
 Want checks to run automatically on every Git commit?
 
 ```bash
-npx --yes github:Richard-Ewing/planlock hook install
+npx planlock hook install
 ```
 
 ---
@@ -92,24 +93,24 @@ Checkpoints enforce a retry cap (`maxRetries: 3` -> escalates to a human instead
 Prefer seeing your plan, checks, and launch receipt in a calm browser view instead of raw terminal output? Launch the interactive FocusBoard sample board in **1** command (auto-opens your browser, cleans up when stopped):
 
 ```bash
-npx --yes github:Richard-Ewing/planlock board --demo
+npx planlock board --demo
 ```
 
 Or run it against your own repository (add `--no-open` on headless machines):
 
 ```bash
-npx --yes github:Richard-Ewing/planlock board
+npx planlock board
 ```
 
 `planlock board` binds strictly to `127.0.0.1` (loopback only) and reads directly from your repository's real `roadmap/plan.md` and `plan.lock.json` files:
 
 ### Live Strategy Tab (Per-Goal & Per-Task Engineering Playbooks + Checkpoints)
 
-![Live screenshot of planlock board Strategy tab showing explainable engineering playbooks and checkpoints](./docs/assets/planlock-strategy-live.png)
+![Live screenshot of planlock board Strategy tab showing explainable engineering playbooks and checkpoints](https://raw.githubusercontent.com/Richard-Ewing/planlock/main/docs/assets/planlock-strategy-live.png)
 
 ### Live Board (Guardrails Verified + Launch Receipt Evidence)
 
-![Live screenshot of planlock board running locally on 127.0.0.1](./docs/assets/planlock-board-live.png)
+![Live screenshot of planlock board running locally on 127.0.0.1](https://raw.githubusercontent.com/Richard-Ewing/planlock/main/docs/assets/planlock-board-live.png)
 
 ---
 
@@ -125,13 +126,13 @@ Planlock does not replace your coding agent or your spec framework. It sits unde
 
 ```yaml
 - name: Verify approved plan and guardrails
-  run: npx --yes github:Richard-Ewing/planlock check
+  run: npx --yes planlock check
 ```
 
 Need to intentionally rewrite a test suite? Record an explicit human override in your receipt instead of bypassing checks silently:
 
 ```bash
-npx --yes github:Richard-Ewing/planlock check --allow-test-edit --reason "Updating test spec for approved Goal 2 change"
+npx planlock check --allow-test-edit --reason "Updating test spec for approved Goal 2 change"
 ```
 
 ---
@@ -160,7 +161,7 @@ Senior engineers should know exactly what Planlock proves and what it does **not
 
 ### Reproducible Benchmark (`npm run bench`)
 
-Measured via [`benchmarks/bench.mjs`](./benchmarks/bench.mjs) (50 iterations over a 36-file fixture containing 25 JS modules, 5 protected files, and 10 test files, Node `v24.22.1`, `win32-x64`):
+Measured via [`benchmarks/bench.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/benchmarks/bench.mjs) (50 iterations over a 36-file fixture containing 25 JS modules, 5 protected files, and 10 test files, Node `v24.22.1`, `win32-x64`):
 
 | Metric | Measured Local Result |
 | :--- | :--- |
@@ -175,22 +176,22 @@ Latency varies with local disk speed, OS filesystem caching, and repository file
 
 | Claim | Source File | Verification Test |
 | :--- | :--- | :--- |
-| Repository stack, test, and sensitive-file discovery | [`src/discover.mjs`](./src/discover.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](./test/v12-strategy-checkpoints.test.mjs) |
-| Automatic per-goal & per-task engineering playbooks (**6** profiles) | [`src/strategy.mjs`](./src/strategy.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](./test/v12-strategy-checkpoints.test.mjs) |
-| Intelligent checkpoints (retry cap escalation + auto-reopen on drift) | [`src/checkpoints.mjs`](./src/checkpoints.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](./test/v12-strategy-checkpoints.test.mjs) |
-| Unified `planlock ship` handoff to `agent-ship-guard` | [`src/ship-guard-bridge.mjs`](./src/ship-guard-bridge.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](./test/v12-strategy-checkpoints.test.mjs) |
-| SHA-256 plan and protected-file lockfile | [`src/lock.mjs`](./src/lock.mjs) | [`test/lock.test.mjs`](./test/lock.test.mjs) |
-| Directory traversal and absolute path rejection | [`src/utils.mjs`](./src/utils.mjs) | [`test/lock.test.mjs`](./test/lock.test.mjs) |
-| JS/TS & Python `pytest` test-tamper detection | [`src/test-tamper.mjs`](./src/test-tamper.mjs) | [`test/test-tamper.test.mjs`](./test/test-tamper.test.mjs) |
-| Direct vs. inferred static import drift separation (cycle-safe) | [`src/drift.mjs`](./src/drift.mjs) | [`test/drift.test.mjs`](./test/drift.test.mjs) |
-| Git pre-commit hook installer (worktree + `npx` fallback) | [`src/hook.mjs`](./src/hook.mjs) | [`test/hook.test.mjs`](./test/hook.test.mjs) |
-| Full check engine, `--allow-test-edit --reason`, and receipts | [`src/check.mjs`](./src/check.mjs), [`src/receipt.mjs`](./src/receipt.mjs) | [`test/check-receipt.test.mjs`](./test/check-receipt.test.mjs) |
-| Loopback-only (`127.0.0.1`) live local board server | [`src/board.mjs`](./src/board.mjs) | [`test/board.test.mjs`](./test/board.test.mjs) |
-| ReDoS-immune glob matcher, nested `expect()`, regex literals, CLI flags | [`src/utils.mjs`](./src/utils.mjs), [`src/test-tamper.mjs`](./src/test-tamper.mjs) | [`test/hardening.test.mjs`](./test/hardening.test.mjs) |
-| End-to-end CLI (`init`, `approve`, `check --json`, `receipt`, `demo`) | [`bin/cli.mjs`](./bin/cli.mjs), [`src/demo.mjs`](./src/demo.mjs) | [`test/cli-demo.test.mjs`](./test/cli-demo.test.mjs) |
+| Repository stack, test, and sensitive-file discovery | [`src/discover.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/discover.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/v12-strategy-checkpoints.test.mjs) |
+| Automatic per-goal & per-task engineering playbooks (**6** profiles) | [`src/strategy.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/strategy.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/v12-strategy-checkpoints.test.mjs) |
+| Intelligent checkpoints (retry cap escalation + auto-reopen on drift) | [`src/checkpoints.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/checkpoints.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/v12-strategy-checkpoints.test.mjs) |
+| Unified `planlock ship` handoff to `agent-ship-guard` | [`src/ship-guard-bridge.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/ship-guard-bridge.mjs) | [`test/v12-strategy-checkpoints.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/v12-strategy-checkpoints.test.mjs) |
+| SHA-256 plan and protected-file lockfile | [`src/lock.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/lock.mjs) | [`test/lock.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/lock.test.mjs) |
+| Directory traversal and absolute path rejection | [`src/utils.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/utils.mjs) | [`test/lock.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/lock.test.mjs) |
+| JS/TS & Python `pytest` test-tamper detection | [`src/test-tamper.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/test-tamper.mjs) | [`test/test-tamper.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/test-tamper.test.mjs) |
+| Direct vs. inferred static import drift separation (cycle-safe) | [`src/drift.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/drift.mjs) | [`test/drift.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/drift.test.mjs) |
+| Git pre-commit hook installer (worktree + `npx` fallback) | [`src/hook.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/hook.mjs) | [`test/hook.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/hook.test.mjs) |
+| Full check engine, `--allow-test-edit --reason`, and receipts | [`src/check.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/check.mjs), [`src/receipt.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/receipt.mjs) | [`test/check-receipt.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/check-receipt.test.mjs) |
+| Loopback-only (`127.0.0.1`) live local board server | [`src/board.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/board.mjs) | [`test/board.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/board.test.mjs) |
+| ReDoS-immune glob matcher, nested `expect()`, regex literals, CLI flags | [`src/utils.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/utils.mjs), [`src/test-tamper.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/test-tamper.mjs) | [`test/hardening.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/hardening.test.mjs) |
+| End-to-end CLI (`init`, `approve`, `check --json`, `receipt`, `demo`) | [`bin/cli.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/bin/cli.mjs), [`src/demo.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/src/demo.mjs) | [`test/cli-demo.test.mjs`](https://github.com/Richard-Ewing/planlock/blob/main/test/cli-demo.test.mjs) |
 
 ---
 
 ## License
 
-MIT -- built by [Richard Ewing](https://github.com/Richard-Ewing). See [SECURITY.md](./SECURITY.md) and [CONTRIBUTING.md](./CONTRIBUTING.md).
+MIT -- built by [Richard Ewing](https://github.com/Richard-Ewing). See [SECURITY.md](https://github.com/Richard-Ewing/planlock/blob/main/SECURITY.md) and [CONTRIBUTING.md](https://github.com/Richard-Ewing/planlock/blob/main/CONTRIBUTING.md).

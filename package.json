@@ -1,6 +1,6 @@
 {
   "name": "planlock",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Build products with AI without losing control. Lock your approved plan in Git, protect critical files, catch weakened tests and plan drift, and generate verifiable launch receipts.",
   "type": "module",
   "main": "./src/index.mjs",
@@ -8,7 +8,7 @@
     ".": "./src/index.mjs"
   },
   "bin": {
-    "planlock": "./bin/cli.mjs"
+    "planlock": "bin/cli.mjs"
   },
   "files": [
     "bin/",
@@ -43,7 +43,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Richard-Ewing/planlock.git"
+    "url": "git+https://github.com/Richard-Ewing/planlock.git"
   },
   "homepage": "https://github.com/Richard-Ewing/planlock",
   "bugs": {
