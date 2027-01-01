@@ -11,4 +11,5 @@ export { runCheck } from './check.mjs';
 export { generateReceipt } from './receipt.mjs';
 export { openLoopbackUrl, startBoardServer } from './board.mjs';
 export { createDemoWorkspace, runDemo } from './demo.mjs';
+export { getPreCommitHookStatus, installPreCommitHook, uninstallPreCommitHook } from './hook.mjs';
 export { globToRegExp, matchGlob, matchesAnyGlob, resolveSafeRepoPath, sha256File, sha256Text } from './utils.mjs';

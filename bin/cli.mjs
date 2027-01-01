@@ -9,6 +9,7 @@ import { createDemoWorkspace, runDemo } from '../src/demo.mjs';
 import { approvePlan } from '../src/lock.mjs';
 import { DEFAULT_CONFIG, DEFAULT_CONFIG_PATH, DEFAULT_PLAN_MD, DEFAULT_PLAN_PATH } from '../src/plan.mjs';
 import { generateReceipt } from '../src/receipt.mjs';
+import { getPreCommitHookStatus, installPreCommitHook, uninstallPreCommitHook } from '../src/hook.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
@@ -79,6 +80,8 @@ Usage:
     [--strict-drift]                              Exit 1 on plan drift warnings as well as blocked checks
     [--allow-test-edit --reason "<why>"]          Record an explicit human override for intentional test changes
   planlock receipt [--format md|json] [--out <f>] Generate a verifiable PR launch receipt
+  planlock hook <install|uninstall|status> [--dir <path>] [--strict-drift]
+                                                  Manage the Git pre-commit guard hook
   planlock board [--dir <path>] [--port 4173]     Open optional local visual board (auto-opens browser)
     [--demo] [--clean] [--no-open]                Launch pre-loaded FocusBoard demo or disable auto-open
   planlock version                                Print installed version
@@ -86,7 +89,7 @@ Usage:
 }
 
 async function main() {
-  const { command, flags } = parseArgs(process.argv.slice(2));
+  const { command, rest, flags } = parseArgs(process.argv.slice(2));
   const repoRoot = flags.dir ? path.resolve(String(flags.dir)) : process.cwd();
 
   if (flags.version || command === 'version' || command === '--version' || command === '-v') {
@@ -185,6 +188,48 @@ async function main() {
       process.stdout.write(markdown);
     }
     process.exit(receipt.blockedCount > 0 ? 1 : 0);
+  }
+
+  if (command === 'hook') {
+    const action = rest[0] || 'status';
+    if (action === 'install') {
+      const res = installPreCommitHook(repoRoot, { strictDrift: Boolean(flags['strict-drift']) });
+      if (flags.json) {
+        console.log(JSON.stringify(res, null, 2));
+      } else {
+        console.log(`Installed Planlock pre-commit hook at ${res.hookPath}`);
+      }
+      process.exit(0);
+    }
+    if (action === 'uninstall') {
+      const res = uninstallPreCommitHook(repoRoot);
+      if (flags.json) {
+        console.log(JSON.stringify(res, null, 2));
+      } else {
+        console.log(
+          res.removed
+            ? `Removed Planlock pre-commit hook from ${res.hookPath}`
+            : 'No Planlock pre-commit hook found to remove.'
+        );
+      }
+      process.exit(0);
+    }
+    if (action === 'status') {
+      const status = getPreCommitHookStatus(repoRoot);
+      if (flags.json) {
+        console.log(JSON.stringify(status, null, 2));
+      } else if (!status.hasGit) {
+        console.log('No .git directory found.');
+      } else {
+        console.log(
+          status.installed
+            ? `Installed: ${status.hookPath}`
+            : `Not installed (${status.hookPath})`
+        );
+      }
+      process.exit(0);
+    }
+    throw new Error(`Unknown hook subcommand: ${action}. Expected install, uninstall, or status.`);
   }
 
   if (command === 'board') {
