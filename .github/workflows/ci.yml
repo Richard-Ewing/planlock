@@ -20,7 +20,8 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - name: Verify zero runtime dependencies
-        run: node -e "const p=require('./package.json'); const d=Object.keys(p.dependencies||{}); if(d.length) throw new Error('Expected 0 dependencies, found: '+d.join(',')); console.log('0 runtime dependencies verified');"
+        run: |
+          node -e "const p=require('./package.json'); const d=Object.keys(p.dependencies||{}); if(d.length) throw new Error('Unexpected dependencies'); console.log('0 runtime dependencies verified');"
       - name: Run unit and integration tests
         run: npm test
       - name: Run 10-second demo smoke check
