@@ -2,9 +2,12 @@ export { DEFAULT_CONFIG, DEFAULT_PLAN_MD, loadConfig, parsePlanMarkdown, readPla
 export { appendLockActivity, approvePlan, lockPlan, readLockFile } from './lock.mjs';
 export {
   SUPPORTED_TEST_FRAMEWORKS,
+  analyzePythonTestSource,
   analyzeTestSource,
   detectTestTampering,
+  isPythonTestFile,
   stripJsComments,
+  stripPythonComments,
 } from './test-tamper.mjs';
 export { buildReverseImportGraph, detectPlanDrift, extractRelativeImports } from './drift.mjs';
 export { runCheck } from './check.mjs';

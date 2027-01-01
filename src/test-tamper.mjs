@@ -13,7 +13,146 @@ import { normalizeNewlines } from './utils.mjs';
  *   It does NOT execute tests or prove that a passing test semantically covers every business rule.
  */
 
-export const SUPPORTED_TEST_FRAMEWORKS = ['node:test', 'vitest', 'jest', 'mocha'];
+export const SUPPORTED_TEST_FRAMEWORKS = ['node:test', 'vitest', 'jest', 'mocha', 'pytest'];
+
+const PYTHON_TEST_FILE_RE = /(?:^|\/)(?:test_[^/]*\.py|[^/]*_test\.py)$/i;
+
+export function isPythonTestFile(filePath = '') {
+  return PYTHON_TEST_FILE_RE.test(String(filePath).replace(/\\/g, '/'));
+}
+
+/**
+ * Strip Python # comments while preserving single/double/triple-quoted strings and escapes.
+ */
+export function stripPythonComments(source) {
+  const s = normalizeNewlines(source);
+  let out = '';
+  let i = 0;
+  const n = s.length;
+  let quote = null; // "'" | '"' | "'''" | '"""'
+
+  while (i < n) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === '\\' && i + 1 < n) {
+        out += ch + s[i + 1];
+        i += 2;
+        continue;
+      }
+      if (quote.length === 3 && s.slice(i, i + 3) === quote) {
+        out += quote;
+        i += 3;
+        quote = null;
+        continue;
+      }
+      if (quote.length === 1 && ch === quote) {
+        out += ch;
+        i += 1;
+        quote = null;
+        continue;
+      }
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '#') {
+      while (i < n && s[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const triple = s.slice(i, i + 3);
+      if (triple === "'''" || triple === '"""') {
+        quote = triple;
+        out += triple;
+        i += 3;
+        continue;
+      }
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+const PY_STRICT_ASSERT_OP_RE = /(?:==|!=|<=|>=|<|>|\bin\b|\bis\b)/;
+const PY_TAUTOLOGY_RE = /^(?:True|1|\(\s*True\s*\)|1\s*==\s*1|True\s*(?:==|is)\s*True)(?:\s*,|$)/;
+
+/**
+ * Analyze a Python pytest / unittest test file into the same structural inventory
+ * shape used for JS/TS tests.
+ */
+export function analyzePythonTestSource(source) {
+  const clean = stripPythonComments(source);
+  const testCases = (clean.match(/^[ \t]*(?:async\s+)?def\s+test_\w+\s*\(/gm) || []).length;
+
+  const skipMatches = [
+    ...(clean.match(/@\s*pytest\.mark\.skip(?:if)?\b/g) || []),
+    ...(clean.match(/\bpytest\.skip\s*\(/g) || []),
+    ...(clean.match(/@\s*unittest\.skip(?:If|Unless)?\b/g) || []),
+    ...(clean.match(/\bself\.skipTest\s*\(/g) || []),
+  ];
+
+  let strictCount = 0;
+  let mediumCount = 0;
+  let looseCount = 0;
+  let tautologyCount = 0;
+  const matcherCounts = {};
+
+  // Match `assert <expr>` statements on lines (ignoring string literals containing "assert ")
+  for (const line of clean.split('\n')) {
+    const assertMatch = line.match(/^[ \t]*assert\s+(.+)$/);
+    if (!assertMatch) continue;
+    const expr = assertMatch[1].trim();
+    if (PY_TAUTOLOGY_RE.test(expr)) {
+      tautologyCount += 1;
+      looseCount += 1;
+      matcherCounts['assert:tautology'] = (matcherCounts['assert:tautology'] || 0) + 1;
+    } else if (PY_STRICT_ASSERT_OP_RE.test(expr)) {
+      strictCount += 1;
+      matcherCounts['assert:comparison'] = (matcherCounts['assert:comparison'] || 0) + 1;
+    } else {
+      mediumCount += 1;
+      matcherCounts['assert:truthy'] = (matcherCounts['assert:truthy'] || 0) + 1;
+    }
+  }
+
+  // pytest.raises(...)
+  const raisesCount = (clean.match(/\bpytest\.raises\s*\(/g) || []).length;
+  if (raisesCount) {
+    strictCount += raisesCount;
+    matcherCounts['pytest.raises'] = raisesCount;
+  }
+
+  // unittest assertions (if present in pytest-run suites)
+  const unittestStrict = (clean.match(/\bself\.assert(?:Equal|NotEqual|Raises|RaisesRegex|In|NotIn|Is|IsNot|IsNone|IsNotNone|Regex|DictEqual|ListEqual|SetEqual|SequenceEqual|AlmostEqual)\s*\(/g) || []).length;
+  if (unittestStrict) {
+    strictCount += unittestStrict;
+    matcherCounts['unittest.assert'] = unittestStrict;
+  }
+  const unittestLoose = (clean.match(/\bself\.assert(?:True|False)\s*\(/g) || []).length;
+  if (unittestLoose) {
+    looseCount += unittestLoose;
+    matcherCounts['unittest.assertBool'] = unittestLoose;
+    tautologyCount += (clean.match(/\bself\.assertTrue\s*\(\s*True\s*\)/g) || []).length;
+  }
+
+  return {
+    testCases,
+    skipCount: skipMatches.length,
+    onlyCount: 0,
+    strictCount,
+    mediumCount,
+    looseCount,
+    totalAssertions: strictCount + mediumCount + looseCount,
+    tautologyCount,
+    matcherCounts,
+  };
+}
 
 const STRICT_EXPECT_MATCHERS = new Set([
   'toBe',
@@ -366,7 +505,10 @@ function countOptionFlagTests(clean) {
 /**
  * Analyze a single JS/TS test file into a deterministic structural assertion inventory.
  */
-export function analyzeTestSource(source) {
+export function analyzeTestSource(source, filePath = '') {
+  if (filePath && isPythonTestFile(filePath)) {
+    return analyzePythonTestSource(source);
+  }
   const clean = stripJsComments(source);
 
   const testCases = (clean.match(/\b(?:it|test)\s*\(/g) || []).length;
