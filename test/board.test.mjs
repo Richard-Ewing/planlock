@@ -16,7 +16,8 @@ test('startBoardServer serves real repository state on 127.0.0.1 and handles POS
     assert.strictEqual(htmlRes.status, 200);
     const html = await htmlRes.text();
     assert.ok(html.includes('AI Work Organizer'));
-    assert.ok(html.includes('All checks passed!'));
+    assert.ok(html.includes('Guardrails verified (4/4)'));
+    assert.ok(html.includes('Launch Receipt Evidence'));
     assert.ok(html.includes('Capture a new task in under 3 seconds'));
 
     const stateRes = await fetch(handle.url + '/api/state');

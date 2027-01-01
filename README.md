@@ -103,6 +103,12 @@ npx --yes github:Richard-Ewing/planlock board
 
 `planlock board` binds strictly to `127.0.0.1` (loopback only) and reads directly from your repository's real `roadmap/plan.md` and `plan.lock.json` files:
 
+### Live Strategy Tab (Per-Goal & Per-Task Engineering Playbooks + Checkpoints)
+
+![Live screenshot of planlock board Strategy tab showing explainable engineering playbooks and checkpoints](./docs/assets/planlock-strategy-live.png)
+
+### Live Board (Guardrails Verified + Launch Receipt Evidence)
+
 ![Live screenshot of planlock board running locally on 127.0.0.1](./docs/assets/planlock-board-live.png)
 
 ---

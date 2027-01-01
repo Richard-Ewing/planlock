@@ -1,6 +1,6 @@
 {
   "name": "planlock",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Build products with AI without losing control. Lock your approved plan in Git, protect critical files, catch weakened tests and plan drift, and generate verifiable launch receipts.",
   "type": "module",
   "main": "./src/index.mjs",

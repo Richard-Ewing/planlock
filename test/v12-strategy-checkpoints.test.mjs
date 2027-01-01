@@ -194,9 +194,10 @@ test('CLI discover, plan, checkpoint, ship, and board Strategy tab work end-to-e
 
     handle = await startBoardServer(dir, { port: 0 });
     const html = await (await fetch(handle.url + '/', { headers: { Connection: 'close' } })).text();
-    assert.ok(html.includes('Planlock v1.2.0'));
-    assert.ok(html.includes('Per-Goal &amp; Per-Task Engineering Strategy + Checkpoints'));
+    assert.ok(html.includes('Planlock v1.2.1'));
+    assert.ok(html.includes('Selected Engineering Types (Plain-English "Why")'));
     assert.ok(html.includes('Security + Auth'));
+    assert.ok(html.includes('If skipped:'));
   } finally {
     if (handle) await handle.close();
     fs.rmSync(dir, { recursive: true, force: true });
