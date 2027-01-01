@@ -153,7 +153,7 @@ export function runCheck(repoRoot, options = {}) {
     const currentHash = sha256File(abs);
     if (currentHash === baselineObj.sha256) continue;
 
-    const currentInventory = analyzeTestSource(fs.readFileSync(abs, 'utf8'));
+    const currentInventory = analyzeTestSource(fs.readFileSync(abs, 'utf8'), rel);
     const issues = detectTestTampering(rel, baselineObj.inventory, currentInventory);
     if (issues.length > 0) {
       if (allowTestEdit) {

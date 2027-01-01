@@ -80,7 +80,7 @@ export function approvePlan(repoRoot, options = {}) {
       const source = fs.readFileSync(abs, 'utf8');
       testBaselines[rel] = {
         sha256: sha256File(abs),
-        inventory: analyzeTestSource(source),
+        inventory: analyzeTestSource(source, rel),
       };
     }
   }

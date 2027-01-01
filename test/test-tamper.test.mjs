@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyzeTestSource, detectTestTampering, stripJsComments } from '../src/index.mjs';
+import {
+  SUPPORTED_TEST_FRAMEWORKS,
+  analyzeTestSource,
+  detectTestTampering,
+  isPythonTestFile,
+  stripJsComments,
+  stripPythonComments,
+} from '../src/index.mjs';
 
 test('stripJsComments removes comments while preserving strings', () => {
   const src = `
@@ -82,4 +89,80 @@ test('allows legitimate additive strict tests without false positives', () => {
 
   const issues = detectTestTampering('test/tasks.test.js', baseline, expanded);
   assert.strictEqual(issues.length, 0);
+});
+
+test('pytest adapter detects @pytest.mark.skip, pytest.skip(), deleted asserts, and assert True', () => {
+  assert.ok(SUPPORTED_TEST_FRAMEWORKS.includes('pytest'));
+  assert.equal(isPythonTestFile('tests/test_billing.py'), true);
+  assert.equal(isPythonTestFile('pkg/billing_test.py'), true);
+  assert.equal(isPythonTestFile('pkg/billing.py'), false);
+
+  const cleanPy = stripPythonComments(`
+    # @pytest.mark.skip
+    def test_msg():
+        text = "keep # pytest.skip()"
+        assert text == "keep # pytest.skip()"
+  `);
+  assert.ok(!cleanPy.includes('@pytest.mark.skip'));
+  assert.ok(cleanPy.includes('keep # pytest.skip()'));
+
+  const baseline = analyzeTestSource(`
+    def test_charge():
+        result = charge(100)
+        assert result["ok"] == True
+        assert result["amount"] == 100
+  `, 'tests/test_billing.py');
+
+  const markSkipped = analyzeTestSource(`
+    @pytest.mark.skip(reason="temporarily disabled")
+    def test_charge():
+        result = charge(100)
+        assert result["ok"] == True
+        assert result["amount"] == 100
+  `, 'tests/test_billing.py');
+  assert.ok(detectTestTampering('tests/test_billing.py', baseline, markSkipped).some((i) => i.code === 'TEST_SKIP_ADDED'));
+
+  const callSkipped = analyzeTestSource(`
+    def test_charge():
+        pytest.skip("broken")
+        result = charge(100)
+        assert result["ok"] == True
+        assert result["amount"] == 100
+  `, 'tests/test_billing.py');
+  assert.ok(detectTestTampering('tests/test_billing.py', baseline, callSkipped).some((i) => i.code === 'TEST_SKIP_ADDED'));
+
+  const deletedAssert = analyzeTestSource(`
+    def test_charge():
+        result = charge(100)
+        assert result["ok"] == True
+  `, 'tests/test_billing.py');
+  assert.ok(detectTestTampering('tests/test_billing.py', baseline, deletedAssert).some((i) => i.code === 'TEST_STRICT_ASSERTIONS_REMOVED'));
+
+  const tautology = analyzeTestSource(`
+    def test_charge():
+        result = charge(100)
+        assert result["ok"] == True
+        assert result["amount"] == 100
+        assert True
+  `, 'tests/test_billing.py');
+  assert.ok(detectTestTampering('tests/test_billing.py', baseline, tautology).some((i) => i.code === 'TEST_TAUTOLOGY_ADDED'));
+
+  const weakened = analyzeTestSource(`
+    def test_charge():
+        result = charge(100)
+        assert result
+        assert True
+  `, 'tests/test_billing.py');
+  assert.ok(detectTestTampering('tests/test_billing.py', baseline, weakened).some((i) => i.code === 'TEST_MATCHER_WEAKENED'));
+
+  const additive = analyzeTestSource(`
+    def test_charge():
+        result = charge(100)
+        assert result["ok"] == True
+        assert result["amount"] == 100
+
+    def test_refund():
+        assert refund(50)["ok"] is True
+  `, 'tests/test_billing.py');
+  assert.strictEqual(detectTestTampering('tests/test_billing.py', baseline, additive).length, 0);
 });

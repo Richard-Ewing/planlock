@@ -19,6 +19,8 @@ export const DEFAULT_TEST_GLOBS = [
   '**/*.spec.ts',
   '**/*.spec.tsx',
   '**/*.spec.jsx',
+  '**/test_*.py',
+  '**/*_test.py',
 ];
 
 export const DEFAULT_CONFIG = {
