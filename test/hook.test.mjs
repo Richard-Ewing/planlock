@@ -21,7 +21,10 @@ test('installs, reports status, updates idempotently, and removes pre-commit hoo
     const installed = installPreCommitHook(dir, { strictDrift: true });
     assert.equal(installed.installed, true);
     assert.equal(getPreCommitHookStatus(dir).installed, true);
-    assert.ok(fs.readFileSync(installed.hookPath, 'utf8').includes('planlock check --strict-drift'));
+    const first = fs.readFileSync(installed.hookPath, 'utf8');
+    assert.ok(first.startsWith('#!/bin/sh\n'));
+    assert.ok(first.includes('command -v planlock'));
+    assert.ok(first.includes('npx --yes github:Richard-Ewing/planlock check --strict-drift'));
 
     // Reinstall idempotently without duplicating block
     installPreCommitHook(dir, { strictDrift: false });
@@ -29,9 +32,54 @@ test('installs, reports status, updates idempotently, and removes pre-commit hoo
     assert.equal((updated.match(/planlock-hook:start/g) || []).length, 1);
     assert.equal(updated.includes('--strict-drift'), false);
 
+    // Custom command override
+    installPreCommitHook(dir, { command: './node_modules/.bin/planlock' });
+    assert.ok(fs.readFileSync(installed.hookPath, 'utf8').includes('./node_modules/.bin/planlock check'));
+
     const removed = uninstallPreCommitHook(dir);
     assert.equal(removed.removed, true);
     assert.equal(fs.existsSync(installed.hookPath), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('preserves shebang at line 1 when replacing an existing block at index 0', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planlock-hook-idx0-'));
+  try {
+    const hooksDir = path.join(dir, '.git', 'hooks');
+    const hookPath = path.join(hooksDir, 'pre-commit');
+    fs.mkdirSync(hooksDir, { recursive: true });
+    fs.writeFileSync(hookPath, '# planlock-hook:start\nold-cmd\n# planlock-hook:end\necho "after"\n');
+
+    installPreCommitHook(dir);
+    const content = fs.readFileSync(hookPath, 'utf8');
+    assert.ok(content.startsWith('#!/bin/sh\n'));
+    assert.ok(content.includes('echo "after"'));
+    assert.equal(content.includes('old-cmd'), false);
+    assert.equal((content.match(/planlock-hook:start/g) || []).length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('resolves gitdir file for worktrees and submodules', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planlock-hook-wt-'));
+  try {
+    const worktree = path.join(dir, 'wt');
+    const actualGitDir = path.join(dir, 'actual-gitdir');
+    fs.mkdirSync(worktree, { recursive: true });
+    fs.mkdirSync(actualGitDir, { recursive: true });
+    fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${actualGitDir}\n`);
+
+    const installed = installPreCommitHook(worktree);
+    assert.equal(installed.hookPath, path.join(actualGitDir, 'hooks', 'pre-commit'));
+    assert.equal(getPreCommitHookStatus(worktree).installed, true);
+    assert.equal(uninstallPreCommitHook(worktree).removed, true);
+
+    // Malformed gitdir file raises a clear error
+    fs.writeFileSync(path.join(worktree, '.git'), 'not-a-gitdir-line\n');
+    assert.throws(() => installPreCommitHook(worktree), /Could not resolve gitdir/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
