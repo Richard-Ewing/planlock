@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Verify zero runtime dependencies
+        run: node -e "const p=require('./package.json'); const d=Object.keys(p.dependencies||{}); if(d.length) throw new Error('Expected 0 dependencies, found: '+d.join(',')); console.log('0 runtime dependencies verified');"
+      - name: Run unit and integration tests
+        run: npm test
+      - name: Run 10-second demo smoke check
+        run: npm run demo
+      - name: Run reproducible benchmark
+        run: npm run bench

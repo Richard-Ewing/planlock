@@ -1,0 +1,52 @@
+{
+  "name": "planlock",
+  "version": "1.0.0",
+  "description": "Build products with AI without losing control. Lock your approved plan in Git, protect critical files, catch weakened tests and plan drift, and generate verifiable launch receipts.",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "bin": {
+    "planlock": "./bin/cli.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "skills/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node bin/cli.mjs demo",
+    "bench": "node benchmarks/bench.mjs"
+  },
+  "keywords": [
+    "ai-agents",
+    "claude-code",
+    "cursor",
+    "github-copilot",
+    "codex",
+    "antigravity",
+    "spec-driven-development",
+    "guardrails",
+    "plan-lock",
+    "test-integrity",
+    "pre-commit",
+    "git-native"
+  ],
+  "author": "Richard Ewing <richard@exogram.ai>",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Richard-Ewing/planlock.git"
+  },
+  "homepage": "https://github.com/Richard-Ewing/planlock",
+  "bugs": {
+    "url": "https://github.com/Richard-Ewing/planlock/issues"
+  }
+}

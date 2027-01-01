@@ -1,0 +1,29 @@
+# Planlock
+
+> Open-source, Git-native, zero-dependency toolkit that locks approved product plans in Git, protects critical files from unauthorized AI edits, catches weakened or skipped JS/TS tests, separates direct vs. inferred plan drift, and generates verifiable launch receipts.
+
+## Commands
+
+- `planlock demo`: Run a 10-second self-contained walkthrough on a sample AI Work Organizer app (zero API keys).
+- `planlock init`: Create `roadmap/plan.md`, `planlock.config.json`, and drop-in agent skills under `.planlock/skills/`.
+- `planlock approve` (alias `planlock lock`): Lock approved product goals, protected file hashes, and baseline test assertions into `plan.lock.json`.
+- `planlock check [--json] [--allow-test-edit --reason "..."]`: Deterministically verify plan lock, protected files, test integrity, and direct/inferred plan drift.
+- `planlock receipt [--format md|json] [--out <file>]`: Generate a verifiable PR launch receipt.
+- `planlock board [--port 4173]`: Launch an optional loopback-only (`127.0.0.1`) visual board reading real repository files.
+
+## Core Source Files
+
+- `bin/cli.mjs`: CLI command router.
+- `src/plan.mjs`: Plain-English `roadmap/plan.md` parser and templates.
+- `src/lock.mjs`: SHA-256 baseline lock generator and reader.
+- `src/test-tamper.mjs`: JS/TS structural test-integrity checker (`node:test`, `vitest`, `jest`, `mocha`).
+- `src/drift.mjs`: Direct goal-to-file mapping plus inferred static import graph walker.
+- `src/check.mjs`: Master deterministic check orchestrator.
+- `src/receipt.mjs`: Markdown and JSON launch receipt builder.
+- `src/board.mjs`: Local loopback HTTP board server.
+- `src/demo.mjs`: Self-contained FocusBoard walkthrough.
+
+## Links
+
+- Repository: https://github.com/Richard-Ewing/planlock
+- Author: Richard Ewing (https://github.com/Richard-Ewing)
